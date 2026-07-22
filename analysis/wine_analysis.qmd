@@ -1,0 +1,1034 @@
+---
+title: "Trabajo Final: Taller de Pre-Procesamiento de Datos"
+subtitle: "Universidad Austral"
+author: "Matías Fasolato"
+format: 
+  html:
+    theme: flatly           
+    toc: true               
+    toc-location: left      
+    toc-title: "Índice"     
+    number-sections: false   
+    code-fold: show         
+    smooth-scroll: true
+execute:
+  warning: false
+  message: false
+editor: visual
+---
+
+## 1. Introducción
+
+La industria vitivinícola constituye uno de los sectores agroalimentarios de mayor relevancia a nivel mundial, combinando procesos productivos, características químicas y criterios de calidad que influyen directamente en las propiedades finales de los vinos. El análisis de los atributos fisicoquímicos de estas bebidas permite comprender los factores que diferencian los distintos tipos de productos dentro del mercado. Contar con herramientas que permitan estudiar estas relaciones resulta de gran utilidad tanto para productores como para organismos de control de calidad y consumidores.
+
+En este trabajo se analizará un conjunto de datos correspondiente a vinos tintos y blancos, el cual contiene información sobre diversas propiedades fisicoquímicas obtenidas mediante análisis de laboratorio. A partir de este conjunto de datos se buscará identificar patrones y relaciones entre las distintas variables, utilizando herramientas de análisis exploratorio y técnicas de modelado estadístico.
+
+El desarrollo del trabajo seguirá las etapas propuestas en la asignatura. En primer lugar, se realizará una descripción general del conjunto de datos y de las variables disponibles. Posteriormente, se aplicarán distintas técnicas de pre-procesamiento con el objetivo de garantizar la calidad y adecuación de los datos para el análisis. Entre las tareas consideradas se incluyen la recodificación de variables categóricas, la creación de variables derivadas, el análisis y tratamiento de valores atípicos, y la transformación de variables cuando resulte necesario.
+
+A continuación, se llevará a cabo un análisis exploratorio de datos (EDA) para caracterizar la información disponible y estudiar las relaciones entre las variables. Luego se desarrollarán modelos de regresión lineal múltiple con el objetivo de analizar los factores asociados a la graduación alcohólica de los vinos (`alcohol`). Asimismo, se implementarán modelos de regresión logística para estudiar las características que permiten diferenciar vinos tintos y blancos (`tipo_vino`) y evaluar la capacidad predictiva de dichos modelos.
+
+Finalmente, se interpretarán los resultados obtenidos, se discutirán las principales conclusiones derivadas del análisis y se expondrán las limitaciones del estudio.
+
+## 2. Descripción general del conjunto de datos
+
+```{r}
+# --- MANIPULACIÓN Y VISUALIZACIÓN DE DATOS ---
+library(tidyverse)
+library(dplyr)
+library(ggplot2)
+library(GGally)
+library(janitor)
+library(ggcorrplot)
+
+# --- MODELOS LINEALES Y SELECCIÓN DE VARIABLES ---
+library(leaps)    # Para selección de subconjuntos (regsubsets)
+library(glmnet)   # Para regresión penalizada (Lasso, Ridge)
+library(MASS)     # Para Box-Cox y selección paso a paso (stepAIC)
+
+# --- DIAGNÓSTICO DE MODELOS Y TRANSFORMACIONES ---
+library(car)      # Para invResPlot (Gráfico de respuesta inversa), VIF, etc.
+library(lmtest)   # Para test de Breusch-Pagan (bptest)
+library(nortest)  # Para test de normalidad (Lilliefors)
+library(qpcR)     # Para estadístico PRESS
+library(broom)    # Para ordenar salidas de modelos (tidy, glance)
+library(mplot)    # Para gráficos de diagnóstico interactivos/avanzados
+
+# --- REGRESIÓN LOGÍSTICA Y TABLAS DE CONTINGENCIA ---
+library(ResourceSelection) # Para test de Hosmer-Lemeshow (hoslem.test)
+library(pROC)              # Para Curvas ROC y AUC
+library(caret)             # Para Matrices de Confusión y métricas (exactitud, sensibilidad)
+library(epitools)          # Para Odds Ratio y Riesgo Relativo
+library(nnet)              # Para regresión logística multinomial
+```
+
+```{r}
+vinos <- read.csv("vinos.csv")
+```
+
+### 2.1. Fuente de los datos
+
+El conjunto de datos utilizado en este trabajo corresponde a una colección de vinos tintos y blancos sometidos a análisis fisicoquímicos de laboratorio. El dataset se encuentra disponible públicamente para fines académicos y de investigación, siendo ampliamente utilizado en estudios de minería de datos, aprendizaje automático y análisis estadístico.
+
+Cada observación representa una muestra individual de vino e incluye mediciones de distintas propiedades fisicoquímicas, tales como acidez, concentración de azúcares residuales, cloruros, dióxido de azufre, densidad, pH, sulfatos y graduación alcohólica, entre otras. Estas variables permiten caracterizar objetivamente las propiedades de cada vino y estudiar las relaciones existentes entre sus distintos componentes.
+
+La información disponible resulta especialmente adecuada para la aplicación de técnicas de análisis exploratorio, regresión lineal múltiple y regresión logística, permitiendo investigar tanto los factores asociados a la graduación alcohólica de los vinos como las características que diferencian a los vinos tintos de los blancos.
+
+[Link]{.underline}: "<https://www.kaggle.com/datasets/ruthgn/wine-quality-data-set-red-white-wine>"
+
+### 2.2. Objetivos
+
+-   **Objetivo general**
+
+Analizar las características fisicoquímicas de los vinos y su relación con la graduación alcohólica y el tipo de vino, mediante la aplicación de técnicas de pre-procesamiento, análisis exploratorio de datos y modelos de regresión.
+
+-   **Objetivos específicos**
+
+    -   Describir y caracterizar el conjunto de datos de vinos, identificando las principales variables fisicoquímicas disponibles.\
+
+    -   Aplicar técnicas de pre-procesamiento para garantizar la calidad y adecuación de los datos para el análisis estadístico.\
+
+    -   Explorar las relaciones existentes entre las distintas propiedades fisicoquímicas mediante herramientas gráficas y estadísticas.\
+
+    -   Identificar los factores asociados a la graduación alcohólica de los vinos utilizando modelos de regresión lineal múltiple.\
+
+    -   Analizar la capacidad de las variables fisicoquímicas para diferenciar vinos tintos y blancos mediante modelos de regresión logística.\
+
+    -   Evaluar el desempeño de los modelos ajustados e interpretar los resultados obtenidos en el contexto de la caracterización y clasificación de vinos.
+
+### **2.3. Estructura inicial del dataset**
+
+El dataset contiene 6497 registros (nos quedaremos con 5320 registros) y 13 variables, combinando información numérica y categórica que permite abordar problemas tanto de regresión lineal como de regresión logística.
+
+```{r}
+glimpse(vinos)
+```
+
+## 3. Preprocesamiento de datos
+
+### 3.1. Renombrado de variables
+
+Con el objetivo de facilitar la interpretación de los resultados y mejorar la legibilidad del código, se procedió a renombrar las variables utilizando nombres descriptivos en español. Esta modificación no altera la información contenida en los datos, sino que busca simplificar el análisis posterior y la interpretación de los modelos.
+
+```{r}
+vinos <- vinos %>%
+  rename(
+    acidez_fija = fixed.acidity,
+    acidez_volatil = volatile.acidity,
+    acido_citrico = citric.acid,
+    azucar_residual = residual.sugar,
+    cloruros = chlorides,
+    dioxido_azufre_libre = free.sulfur.dioxide,
+    dioxido_azufre_total = total.sulfur.dioxide,
+    densidad = density,
+    ph = pH,
+    sulfatos = sulphates,
+    graduacion_alcoholica = alcohol,
+    calidad = quality,
+    tipo_vino = type
+  )
+```
+
+### 3.2. Recodificación de categorías
+
+Se estandarizó la variable `tipo_vino` convirtiéndola formalmente en factor y traduciendo sus categorías originales del inglés ('white', 'red') al español ('Blanco', 'Tinto') para facilitar la interpretación de los modelos posteriores.
+
+```{r}
+vinos <- vinos %>%
+  mutate(
+    tipo_vino = factor(
+      tipo_vino,
+      levels = c("white", "red"),
+      labels = c("Blanco", "Tinto")
+    )
+  )
+```
+
+```{r}
+# Verificamos los cambios
+levels(vinos$tipo_vino)
+```
+
+### 3.3. Verificación de datos faltantes y duplicados
+
+Como parte del proceso de pre-procesamiento, se evaluó la calidad general del conjunto de datos mediante la identificación de valores faltantes y registros duplicados.
+
+```{r}
+valores_faltantes <- vinos %>%
+  summarise(across(everything(), ~ sum(is.na(.))))
+
+print("Cantidad de valores faltantes por variable:")
+print(t(valores_faltantes))
+```
+
+```{r}
+cantidad_duplicados <- sum(duplicated(vinos))
+
+print(paste("Cantidad de registros duplicados encontrados:", cantidad_duplicados))
+```
+
+Durante la evaluación de la calidad de los datos se detectaron 1.177 registros duplicados exactos. Dado que cada observación representa una muestra individual de vino caracterizada por un conjunto de propiedades fisicoquímicas, la presencia de registros idénticos puede generar una sobre-representación de determinadas muestras dentro del conjunto de datos.
+
+Mantener observaciones duplicadas podría sesgar las estimaciones de los modelos estadísticos, otorgando un peso excesivo a combinaciones específicas de características y afectando tanto la interpretación de los coeficientes como la capacidad de generalización de los modelos ajustados.
+
+Por este motivo, se decidió eliminar los registros duplicados exactos, conservando únicamente una instancia de cada observación. Esta decisión permite trabajar con un conjunto de datos compuesto por muestras únicas, garantizando una representación más equilibrada de la información disponible y evitando que determinadas observaciones influyan de manera desproporcionada en los análisis posteriores.
+
+```{r}
+vinos <- vinos %>%
+  distinct()
+```
+
+### 3.4. Variables derivadas
+
+Se evaluó la posibilidad de generar variables derivadas a partir de las mediciones fisicoquímicas disponibles. Sin embargo, dado que las variables originales representan características específicas y directamente interpretables de los vinos, no se identificaron transformaciones o combinaciones que aportaran información adicional relevante para los objetivos planteados. Por este motivo, se decidió trabajar con las variables originales del conjunto de datos.
+
+## 4. Diccionario de datos
+
+A continuación, se presenta el diccionario de datos con las variables normalizadas al español y adaptadas para el desarrollo de este trabajo:
+
+| Variable              | Tipo de Dato en R       | Descripción                                                                                                                |
+|-----------------------|-------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| acidez_fija           | Numérico Continuo (dbl) | Cantidad de ácidos no volátiles presentes en el vino. Contribuye a la estructura y estabilidad del producto.               |
+| acidez_volatil        | Numérico Continuo (dbl) | Cantidad de ácidos volátiles presentes en el vino. Valores elevados pueden asociarse con defectos en la fermentación.      |
+| acido_citrico         | Numérico Continuo (dbl) | Concentración de ácido cítrico. Aporta frescura y contribuye al equilibrio del sabor.                                      |
+| azucar_residual       | Numérico Continuo (dbl) | Cantidad de azúcar que permanece en el vino luego del proceso de fermentación.                                             |
+| cloruros              | Numérico Continuo (dbl) | Concentración de sales de cloruro presentes en el vino.                                                                    |
+| dioxido_azufre_libre  | Numérico Continuo (dbl) | Cantidad de dióxido de azufre libre disponible para actuar como conservante y antioxidante.                                |
+| dioxido_azufre_total  | Numérico Continuo (dbl) | Cantidad total de dióxido de azufre presente en el vino.                                                                   |
+| densidad              | Numérico Continuo (dbl) | Densidad del vino, relacionada con la concentración de alcohol y azúcares.                                                 |
+| ph                    | Numérico Continuo (dbl) | Medida de acidez o alcalinidad de la muestra. Valores bajos indican mayor acidez.                                          |
+| sulfatos              | Numérico Continuo (dbl) | Concentración de sulfatos presentes en el vino, asociados a la conservación y estabilidad del producto.                    |
+| graduacion_alcoholica | Numérico Continuo (dbl) | Porcentaje de alcohol presente en el vino. Variable respuesta utilizada en la Regresión Lineal Múltiple.                   |
+| calidad               | Numérico Entero (int)   | Calificación de calidad asignada al vino mediante evaluación sensorial. Valores más altos indican mejor calidad percibida. |
+| tipo_vino             | Factor (fct)            | Tipo de vino analizado. Categorías: Blanco y Tinto. Variable respuesta utilizada en la Regresión Logística.                |
+
+## 5. Análisis Exploratorio
+
+El presente análisis exploratorio tiene como objetivo describir el comportamiento individual y conjunto de las variables del conjunto de datos, como paso previo al ajuste de los modelos de regresión lineal y logística. Se examinan en primer lugar las distribuciones de las dos variables respuesta del trabajo, seguidas de las diez variables predictoras numéricas correspondientes a las propiedades fisicoquímicas de los vinos, para finalmente abordar las principales relaciones bivariadas de interés en función de los objetivos planteados.
+
+-   Variable respuesta **graduacion_alcohol**:
+
+    ```{r}
+    # Estadísticos descriptivos
+    summary(vinos$graduacion_alcoholica)
+    # Estadísticos descriptivos
+    cat("\n Desvío estándar:", sd(vinos$graduacion_alcoholica), "\n")
+    ```
+
+    **Estadísticos descriptivos:** la graduación alcohólica promedio es 10.55% vol (DE = 1.19), con un rango que va de 8 a 14.90% vol. Lo más informativo acá es comparar la mediana con la media: la mediana (10.40) es levemente menor que la media (10.55), una primera señal cuantitativa de asimetría hacia la derecha (cuando la cola pesa hacia valores altos, la media queda "arrastrada" por encima de la mediana).
+
+    ```{r}
+    # Histograma + densidad
+    plot_alcohol_hist <- ggplot(vinos, aes(x = graduacion_alcoholica)) +
+      geom_histogram(aes(y = after_stat(density)), fill = "#800020", color = "black", 
+                     alpha = 0.7, bins = 30) +
+      geom_density(color = "black", linewidth = 0.8) +
+      theme_minimal() +
+      theme(
+        plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+        panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+      ) +
+      labs(title = "Distribución de la Graduación Alcohólica",
+           x = "Alcohol (% vol)", y = "Densidad")
+
+    print(plot_alcohol_hist)
+    ```
+
+    **Histograma:** La distribución muestra un pico marcado alrededor de 9.5% vol y luego una cola larga que se extiende hacia la derecha hasta casi 15% vol, con la densidad decayendo de forma progresiva pero no simétrica. Es el patrón de **asimetría positiva (a la derecha)**.
+
+    ```{r}
+    # Boxplot para visualizar outliers
+    plot_alcohol_box <- ggplot(vinos, aes(y = graduacion_alcoholica)) +
+      geom_boxplot(fill = "#800020", alpha = 0.7, outlier.color = "red", outlier.alpha = 0.4) +
+      theme_minimal() +
+      theme(
+        plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+        panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+      ) +
+      labs(title = "Boxplot de la Graduación Alcohólica", y = "Alcohol (% vol)")
+
+    print(plot_alcohol_box)
+    ```
+
+    **Boxplot:** la caja va aproximadamente de 9.5 a 11.4, con la mediana centrada un poco hacia abajo de la mitad de la caja (otro indicio de cola hacia la derecha), y un único outlier marcado en rojo cerca de 15% vol.\
+    *Importante*: ese outlier no es un error de carga, es un vino genuinamente con alta graduación.
+
+-   Variable respuesta **tipo_vino**:
+
+    ```{r}
+    # Tabla de frecuencias
+    vinos %>% 
+      tabyl(tipo_vino) %>% 
+      adorn_pct_formatting(digits = 1)
+    ```
+
+    **Tabla de frecuencias:** 3.961 vinos blancos (74.5%) y 1.359 tintos (25.5%), total 5.320 — coincide exactamente con lo que esperábamos tras eliminar los duplicados en el preprocesamiento (6.497 → 5.320).
+
+    ```{r}
+    # Gráfico de barras
+    plot_tipo_vino <- ggplot(vinos, aes(x = tipo_vino, fill = tipo_vino)) +
+      geom_bar(color = "black", alpha = 0.8) +
+      scale_fill_manual(values = c("Blanco" = "khaki1", "Tinto" = "firebrick4")) +
+      theme_minimal() + theme(legend.position = "none") +theme(
+        plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+        panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+      ) +
+      labs(title = "Distribución de vinos según su tipo",
+           x = "Tipo de Vino", y = "Cantidad")
+
+    print(plot_tipo_vino)
+    ```
+
+    La variable respuesta `tipo_vino` presenta un desbalance moderado de clases: el 74.5% de las observaciones corresponde a vinos blancos (n=3.961) y el 25.5% a vinos tintos (n=1.359), en una proporción aproximada de 3 a 1. Si bien este desbalance no impide el ajuste del modelo de regresión logística, resulta relevante tenerlo en cuenta al momento de evaluar su capacidad predictiva: dado que la clase mayoritaria ya representa más de dos tercios del total, el accuracy no constituye por sí solo una métrica suficiente para valorar el desempeño del modelo, cobrando mayor relevancia indicadores como la sensibilidad, la especificidad y el análisis de la curva ROC.
+
+### 5.1. Distribución de las variables predictoras numéricas
+
+```{r}
+predictoras_numericas <- vinos %>%
+  dplyr::select(acidez_fija, acidez_volatil, acido_citrico, azucar_residual,
+                cloruros, dioxido_azufre_libre, dioxido_azufre_total,
+                densidad, ph, sulfatos) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "valor")
+
+plot_hist_predictoras <- ggplot(predictoras_numericas, aes(x = valor)) +
+  geom_histogram(fill = "firebrick4", color = "black", alpha = 0.7, bins = 30) +
+  facet_wrap(~variable, scales = "free", ncol = 3) +
+  theme_minimal() + theme(
+    plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+    panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+  ) +
+  theme(strip.text = element_text(face = "bold")) +
+  labs(title = "Distribución de las Variables Predictoras Numéricas",
+       x = NULL, y = "Frecuencia")
+
+print(plot_hist_predictoras)
+```
+
+Al observar el conjunto de histogramas, se identifica que la gran mayoría de las variables predictoras presenta una distribución con **asimetría positiva** (cola hacia la derecha), es decir, concentran la mayor parte de las observaciones en valores bajos y van decreciendo en frecuencia a medida que aumenta el valor, con relativamente pocos casos extremos hacia la derecha. Este patrón resulta particularmente marcado en `azucar_residual`, `dioxido_azufre_libre`, `cloruros` y `acido_citrico`, donde se observa un pico muy pronunciado en valores bajos seguido de una cola extendida.
+
+Por su parte, las variables `densidad` y `ph` muestran un comportamiento distinto, con una forma más cercana a la simetría (acampanada), si bien `ph` conserva una leve cola hacia la derecha. La variable `dioxido_azufre_total` presenta una distribución más dispersa y menos concentrada que el resto, con dos zonas de mayor frecuencia diferenciadas.
+
+En síntesis, el patrón dominante entre las variables fisicoquímicas es la asimetría positiva, lo cual resulta coherente con la naturaleza de este tipo de mediciones químicas: la mayoría de los vinos presenta valores moderados en estos componentes, mientras que un subconjunto más reducido —generalmente vinos con perfiles particulares (más dulces, más ácidos, etc.)— se aleja hacia valores más elevados.
+
+```{r}
+# Boxplots de las mismas 10 variables, en la misma lógica
+plot_box_predictoras <- ggplot(predictoras_numericas, aes(y = valor)) +
+  geom_boxplot(fill = "firebrick4", alpha = 0.7, outlier.color = "red", outlier.alpha = 0.3) +
+  facet_wrap(~variable, scales = "free", ncol = 3) +
+  theme_minimal() +
+  theme(strip.text = element_text(face = "bold"),
+        axis.text.x = element_blank(), axis.ticks.x = element_blank()) + theme(
+    plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+    panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+  ) +
+  labs(title = "Boxplots de las Variables Predictoras Numéricas",
+       x = NULL, y = NULL)
+
+print(plot_box_predictoras)
+```
+
+Los boxplots confirman y profundizan lo observado en los histogramas, evidenciando la presencia de **numerosos valores atípicos (outliers)** en prácticamente todas las variables predictoras, representados por los puntos rojos por encima del bigote superior. Este fenómeno es especialmente notorio en `acidez_volatil`, `cloruros`, `dioxido_azufre_libre`, `dioxido_azufre_total` y `sulfatos`, donde se observa una gran cantidad de observaciones extremas por encima de la caja.
+
+Es importante destacar que, dado el elevado tamaño muestral del conjunto de datos (n=5.320), la presencia de una cantidad considerable de outliers no debe interpretarse necesariamente como un problema de calidad de los datos, sino como una consecuencia esperable de la variabilidad natural en la composición química de los vinos, la cual depende de factores como la variedad de uva, la región de origen y el proceso de vinificación.
+
+### 5.2. Análisis Bivariado
+
+#### **5.2.1. Matriz de correlaciones**
+
+```{r}
+# 1) Matriz de correlación (incluye alcohol)
+matriz_cor <- vinos %>%
+  dplyr::select(acidez_fija, acidez_volatil, acido_citrico, azucar_residual,
+                cloruros, dioxido_azufre_libre, dioxido_azufre_total,
+                densidad, ph, sulfatos, graduacion_alcoholica) %>%
+  cor(use = "complete.obs")
+
+# 2) Gráfico mejorado estéticamente
+plot_correlacion_vinos <- ggcorrplot(
+  matriz_cor, 
+  method = "square", 
+  type = "lower",
+  lab = TRUE, 
+  lab_size = 2.5,          
+  tl.cex = 9,              
+  tl.srt = 45,             
+  colors = c("#4575b4", "#f7f7f7", "#d73027"), 
+  outline.color = "white", 
+  title = "Matriz de Correlaciones - Variables Numéricas",
+  ggtheme = theme_minimal()
+) +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5), 
+    legend.title = element_blank() 
+  ) 
+
+# Mostrar el gráfico
+print(plot_correlacion_vinos)
+```
+
+Se observa una correlación negativa fuerte entre `densidad` y `graduacion_alcoholica` (r = -0.687), la más elevada en valor absoluto junto con la registrada entre `dioxido_azufre_libre` y `dioxido_azufre_total` (r = 0.72). La primera resulta coherente con el fundamento físico-químico del proceso de vinificación, en el cual un mayor contenido alcohólico se asocia a una menor densidad del vino, y anticipa que `densidad` constituirá una de las predictoras de mayor peso en el modelo de regresión lineal. La segunda, por su parte, constituye una alerta temprana de posible multicolinealidad entre ambas variables de dióxido de azufre —esperable dado que una es subconjunto de la otra—, que deberá confirmarse formalmente mediante el cálculo del VIF al momento de ajustar el modelo. El resto de las correlaciones con la variable respuesta resultan débiles a moderadas, destacándose `cloruros`, `acido_citrico` y `dioxido_azufre_total` con valores en torno a -0.3.
+
+#### **5.2.2. Relación entre la densidad y la graduación alcohólica**
+
+```{r}
+# 2) Densidad vs. Alcohol
+plot_densidad_alcohol <- ggplot(vinos, aes(x = densidad, y = graduacion_alcoholica)) +
+  geom_point(alpha = 0.15, color = "coral") +
+  geom_smooth(method = "lm", color = "firebrick", se = FALSE) +
+  theme_minimal() + 
+  theme(
+    strip.text = element_text(face = "bold"),
+    plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+    panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+  ) +
+  labs(title = "Relación entre Densidad y Graduación Alcohólica",
+       x = "Densidad", y = "Alcohol (% vol)")
+
+print(plot_densidad_alcohol)
+```
+
+El diagrama de dispersión confirma la relación lineal negativa observada en la matriz de correlación: a medida que aumenta la densidad del vino, disminuye su graduación alcohólica, con una nube de puntos compacta y sin evidencia de curvatura en el rango donde se concentra la mayoría de las observaciones (densidad entre 0.99 y 1.00). Se identifica una observación con densidad cercana a 1.04 que se aparta considerablemente del resto de los datos, la cual será evaluada más adelante como potencial punto influyente mediante medidas de leverage y distancia de Cook.
+
+#### **5.2.3. Boxplot de la graduación alcohólica según el tipo de vino**
+
+```{r}
+# 3) Tipo de vino vs. Alcohol
+plot_tipo_alcohol <- ggplot(vinos, aes(x = tipo_vino, y = graduacion_alcoholica, fill = tipo_vino)) +
+  geom_boxplot(alpha = 0.8, outlier.alpha = 0.3) +
+  scale_fill_manual(values = c("Blanco" = "khaki1", "Tinto" = "firebrick4")) +
+  theme_minimal() + theme(legend.position = "none") + theme(strip.text = element_text(face = "bold"),
+        axis.text.x = element_blank(), axis.ticks.x = element_blank()) + theme(
+    plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+    panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+  ) +
+  labs(title = "Graduación Alcohólica según Tipo de Vino",
+       x = "Tipo de Vino", y = "Alcohol (% vol)")
+
+print(plot_tipo_alcohol)
+```
+
+Las distribuciones de la graduación alcohólica entre vinos blancos y tintos resultan muy similares entre sí, con medianas y rangos intercuartílicos prácticamente superpuestos. Esto sugiere que el tipo de vino, por sí solo, no constituye un factor determinante de la graduación alcohólica, a diferencia de variables como la densidad. Se observan algunos valores atípicos en los vinos tintos hacia graduaciones elevadas (superiores a 13.5% vol), no así en los blancos.
+
+#### **5.2.4. Diferencias químicas entre los tipos de vino**
+
+```{r}
+# 4) Tipo de vino vs. propiedades químicas clave
+vars_clave <- vinos %>%
+  dplyr::select(tipo_vino, acidez_volatil, azucar_residual, dioxido_azufre_total) %>%
+  pivot_longer(-tipo_vino, names_to = "variable", values_to = "valor")
+
+plot_tipo_quimica <- ggplot(vars_clave, aes(x = tipo_vino, y = valor, fill = tipo_vino)) +
+  geom_boxplot(alpha = 0.8, outlier.alpha = 0.2) +
+  facet_wrap(~variable, scales = "free_y", ncol = 3) +
+  scale_fill_manual(values = c("Blanco" = "khaki1", "Tinto" = "firebrick4")) +
+  theme_minimal() + theme(legend.position = "none", strip.text = element_text(face = "bold")) + theme(strip.text = element_text(face = "bold"),
+        axis.text.x = element_blank(), axis.ticks.x = element_blank()) + theme(
+    plot.background = element_rect(fill = "#fff7e3", color = NA), # Fondo de todo el gráfico
+    panel.background = element_rect(fill = "#fff7e3", color = NA) # Fondo del área de los datos
+  ) +
+  labs(title = "Propiedades Químicas Clave según Tipo de Vino",
+       x = NULL, y = NULL)
+
+print(plot_tipo_quimica)
+```
+
+A diferencia de lo observado con la graduación alcohólica, las propiedades químicas analizadas muestran diferencias marcadas entre tipos de vino. La acidez volátil presenta una mediana sensiblemente mayor en los vinos tintos respecto de los blancos, con escasa superposición entre ambas distribuciones. El azúcar residual exhibe el patrón inverso, con valores más altos y de mayor dispersión en los vinos blancos. De manera similar, el dióxido de azufre total resulta considerablemente mayor en los blancos, lo cual resulta consistente con su uso más frecuente como conservante en este tipo de vinificación. En conjunto, estas tres variables evidencian una capacidad de discriminación visual notablemente superior entre tipos de vino en comparación con la graduación alcohólica, constituyendo indicios de que podrían resultar predictoras relevantes en el modelo de regresión logística.
+
+### 5.3. Resumen estadístico general
+
+```{r}
+vars_numericas_todas <- c("acidez_fija", "acidez_volatil", "acido_citrico", "azucar_residual",
+                            "cloruros", "dioxido_azufre_libre", "dioxido_azufre_total",
+                            "densidad", "ph", "sulfatos", "graduacion_alcoholica")
+
+tabla_resumen_vino <- vinos %>%
+  dplyr::select(all_of(vars_numericas_todas)) %>%
+  pivot_longer(everything(), names_to = "Variable", values_to = "valor") %>%
+  group_by(Variable) %>%
+  summarise(
+    Mínimo = min(valor),
+    Q1 = quantile(valor, .25),
+    Media = mean(valor),
+    Mediana = median(valor),
+    Q3 = quantile(valor, .75),
+    Máximo = max(valor),
+    DE = sd(valor)
+  ) %>%
+  mutate(across(where(is.numeric), ~round(.x, 3)))
+
+print(tabla_resumen_vino)
+```
+
+## 6. Regresión Lineal
+
+### 6.1. Modelo Lineal Completo
+
+Se ajusta un modelo de regresión lineal múltiple utilizando como variable respuesta `graduacion_alcoholica` y como predictoras la totalidad de las variables fisicoquímicas disponibles. Se excluye en esta primera instancia la variable `tipo_vino`, con el fin de evaluar inicialmente la capacidad explicativa de los componentes químicos por sí solos.
+
+```{r}
+modelo_lineal_completo <- lm(
+  graduacion_alcoholica ~ acidez_fija + acidez_volatil + acido_citrico + azucar_residual +
+    cloruros + dioxido_azufre_libre + dioxido_azufre_total + densidad + ph + sulfatos,
+  data = vinos
+)
+
+summary(modelo_lineal_completo)
+```
+
+$$\begin{aligned}
+\widehat{graduacion\_alcoholica} = &\ 597.0 + 0.562 \cdot acidez\_fija + 1.385 \cdot acidez\_volatil \\
+& + 0.477 \cdot acido\_citrico + 0.212 \cdot azucar\_residual \\
+& - 0.330 \cdot cloruros + 0.001 \cdot dioxido\_azufre\_libre \\
+& - 0.0048 \cdot dioxido\_azufre\_total - 605.3 \cdot densidad \\
+& + 2.945 \cdot ph + 1.493 \cdot sulfatos
+\end{aligned}$$
+
+**Interpretación de los coeficientes del modelo final:**
+
+Todas las interpretaciones se realizan manteniendo constantes el resto de las variables del modelo.
+
+-   **Intercepto** ($\beta_0 = 597.0$): representa el valor esperado de la graduación alcohólica cuando todas las predictoras del modelo son iguales a cero. Dado que en la práctica resulta imposible que un vino presente simultáneamente densidad, pH y acidez nulos, este parámetro carece de interpretación física directa y cumple únicamente una función matemática de ajuste del modelo.
+
+-   **Acidez fija** ($\beta_1 = 0.562$): por cada incremento de una unidad (g/L) en la acidez fija, se estima un aumento promedio de 0.562 % vol en la graduación alcohólica.
+
+-   **Acidez volátil** ($\beta_2 = 1.385$): por cada incremento de una unidad (g/L) en la acidez volátil, se estima un aumento promedio de 1.385 % vol en la graduación alcohólica.
+
+-   **Ácido cítrico** ($\beta_3 = 0.477$): por cada incremento de una unidad (g/L) en el ácido cítrico, se estima un aumento promedio de 0.477 % vol en la graduación alcohólica.
+
+-   **Azúcar residual** ($\beta_4 = 0.212$): por cada gramo adicional de azúcar residual por litro, se estima un aumento promedio de 0.212 % vol en la graduación alcohólica. Este resultado resulta coherente con el proceso de fermentación: a mayor disponibilidad de azúcares fermentables, mayor es el potencial de generación de alcohol.
+
+-   **Cloruros** ($\beta_5 = -0.330$): por cada incremento de una unidad (g/L) en los cloruros, se estima una disminución promedio de 0.330 % vol en la graduación alcohólica. Sin embargo, este efecto no resulta estadísticamente significativo (p = 0.211), por lo que no se encuentra evidencia suficiente para afirmar una relación lineal entre los cloruros y la graduación alcohólica en el modelo.
+
+-   **Dióxido de azufre libre** ($\beta_6 = 0.0009$): por cada incremento de una unidad (mg/L) en el dióxido de azufre libre, se estima un aumento promedio de 0.0009 % vol en la graduación alcohólica. Este efecto no es estadísticamente significativo (p = 0.140), por lo que no puede interpretarse como una relación concluyente dentro del modelo.
+
+-   **Dióxido de azufre total** ($\beta_7 = -0.0048$): por cada unidad (mg/L) adicional de dióxido de azufre total, se estima una disminución promedio de 0.0048 % vol en la graduación alcohólica. Es un efecto negativo y altamente significativo, aunque de magnitud pequeña considerando el rango de la variable.
+
+-   **Densidad** ($\beta_8 = -605.3$): es el coeficiente de mayor magnitud absoluta del modelo. Por cada incremento de una unidad en la densidad, se estima una disminución promedio de 605.3 % vol en la graduación alcohólica. Este valor, aunque numéricamente grande, debe interpretarse considerando que la densidad del vino varía en un rango muy acotado (aproximadamente entre 0.99 y 1.04), por lo que los cambios realmente observados en los datos (del orden de centésimas) se traducen en variaciones razonables del alcohol estimado. El signo negativo es consistente con el fundamento físico del proceso: a mayor contenido alcohólico, menor densidad del vino, dado que el alcohol es menos denso que el agua.
+
+-   **pH** ($\beta_9 = 2.945$): por cada incremento de una unidad de pH, se estima un aumento promedio de 2.945 % vol en la graduación alcohólica.
+
+-   **Sulfatos** ($\beta_{10} = 1.493$): por cada incremento de una unidad (g/L) en los sulfatos, se estima un aumento promedio de 1.493 % vol en la graduación alcohólica.
+
+### 6.2. Multicolinealidad (VIF)
+
+En el análisis bivariado se identificó una correlación considerable (r = 0.72) entre `dioxido_azufre_libre` y `dioxido_azufre_total`, lo cual amerita una evaluación formal mediante el Factor de Inflación de la Varianza (VIF) antes de avanzar con la selección de variables.
+
+```{r}
+car::vif(modelo_lineal_completo)
+```
+
+Ningún VIF supera el umbral de 5 que consideramos como criterio en la materia. El valor más alto es `densidad` (4.44), seguido de `azucar_residual` (3.47) y `acidez_fija` (3.09) — todos en la categoría "sin problema relevante de colinealidad". Es interesante notar que, a pesar de la correlación de 0.72 que habíamos detectado entre `dioxido_azufre_libre` (VIF=2.14) y `dioxido_azufre_total` (VIF=2.69) en el bivariado, ninguna de las dos muestra un VIF problemático en el contexto del modelo completo.
+
+**Conclusión:** no hay evidencia de multicolinealidad problemática, por lo que no corresponde aplicar regularización (Ridge/Lasso) ni eliminar variables por este motivo.
+
+### 6.3. Selección de variables
+
+Se aplican los tres métodos de selección automática de variables (backward, forward y stepwise), todos basados en el criterio de información de Akaike (AIC), con el objetivo de contrastar si convergen a un mismo modelo final o si presentan diferencias que deban ser analizadas.
+
+```{r}
+# Modelo nulo, necesario como punto de partida para forward
+modelo_nulo <- lm(graduacion_alcoholica ~ 1, data = vinos)
+
+# Backward: arranca del modelo completo y va sacando variables
+modelo_backward <- stepAIC(modelo_lineal_completo, direction = "backward", trace = FALSE)
+
+# Forward: arranca del modelo nulo y va agregando variables
+modelo_forward <- stepAIC(modelo_nulo, 
+                            scope = list(lower = modelo_nulo, upper = modelo_lineal_completo),
+                            direction = "forward", trace = FALSE)
+
+# Stepwise: combina ambas direcciones
+modelo_stepwise <- stepAIC(modelo_lineal_completo, direction = "both", trace = FALSE)
+
+# Comparamos las variables que retuvo cada uno
+formula(modelo_backward)
+formula(modelo_forward)
+formula(modelo_stepwise)
+```
+
+```{r}
+summary(modelo_stepwise)
+```
+
+Los tres procedimientos convergieron al mismo conjunto de variables explicativas:
+
+$$
+\begin{align*}
+\widehat{Graduación\_Alcohólica} = & \ 599.5 + 0.564 \cdot acidez\_fija + 1.361 \cdot acidez\_volatil + 0.460 \cdot acido\_citrico \ + \\
+& \ 0.213 \cdot azucar\_residual - 0.0046 \cdot dioxido\_azufre\_total - 607.8 \cdot densidad \ + \\
+& \ 2.965 \cdot ph + 1.479 \cdot sulfatos
+\end{align*}
+$$
+
+**Interpretación de los coeficientes del modelo final**
+
+Todas las interpretaciones se realizan bajo la condición *ceteris paribus*, es decir, manteniendo constantes el resto de las variables del modelo.
+
+-   **Intercepto** ($\beta_0 = 599.5$): representa el valor esperado de la graduación alcohólica cuando todas las predictoras del modelo son iguales a cero. Dado que en la práctica resulta imposible que un vino presente simultáneamente densidad, pH y acidez nulos, este parámetro carece de interpretación física directa y cumple únicamente una función matemática de ajuste del modelo.
+
+-   **Acidez fija** ($\beta_1 = 0.564$): por cada incremento de una unidad (g/L) en la acidez fija, se estima un aumento promedio de 0.564 % vol en la graduación alcohólica.
+
+-   **Acidez volátil** ($\beta_2 = 1.361$): por cada incremento de una unidad (g/L) en la acidez volátil, se estima un aumento promedio de 1.361 % vol en la graduación alcohólica.
+
+-   **Ácido cítrico** ($\beta_3 = 0.460$): por cada incremento de una unidad (g/L) en el ácido cítrico, se estima un aumento promedio de 0.460 % vol en la graduación alcohólica.
+
+-   **Azúcar residual** ($\beta_4 = 0.213$): por cada gramo adicional de azúcar residual por litro, se estima un aumento promedio de 0.213 % vol en la graduación alcohólica. Este resultado resulta coherente con el proceso de fermentación: a mayor disponibilidad de azúcares fermentables, mayor es el potencial de generación de alcohol.
+
+-   **Dióxido de azufre total** ($\beta_5 = -0.0046$): por cada unidad (mg/L) adicional de dióxido de azufre total, se estima una disminución promedio de 0.0046 % vol en la graduación alcohólica. Es el único coeficiente con efecto negativo entre las propiedades químicas (sin contar densidad), aunque de magnitud muy pequeña dado el rango amplio en el que se mide esta variable (hasta más de 200 mg/L).
+
+-   **Densidad** ($\beta_6 = -607.8$): es el coeficiente de mayor magnitud absoluta del modelo. Por cada incremento de una unidad en la densidad, se estima una disminución promedio de 607.8 % vol en la graduación alcohólica. Este valor, aunque numéricamente grande, debe interpretarse considerando que la densidad del vino varía en un rango muy acotado (aproximadamente entre 0.99 y 1.04), por lo que los cambios realmente observados en los datos (del orden de centésimas) se traducen en variaciones razonables del alcohol estimado. El signo negativo es consistente con el fundamento físico del proceso: a mayor contenido alcohólico, menor densidad del vino, dado que el alcohol es menos denso que el agua.
+
+-   **pH** ($\beta_7 = 2.965$): por cada incremento de una unidad de pH, se estima un aumento promedio de 2.965 % vol en la graduación alcohólica.
+
+-   **Sulfatos** ($\beta_8 = 1.479$): por cada incremento de una unidad (g/L) en los sulfatos, se estima un aumento promedio de 1.479 % vol en la graduación alcohólica.
+
+Las variables eliminadas fueron:
+
+-   cloruros
+
+-   dioxido_azufre_libre
+
+Este resultado coincide con lo observado en el modelo completo, donde ambas variables presentaban coeficientes no significativos.
+
+La coincidencia entre los tres métodos de selección aporta evidencia adicional sobre la estabilidad del modelo seleccionado y refuerza la decisión de excluir dichas variables del análisis posterior.
+
+**Conclusión**
+
+Dado que los tres procedimientos convergieron al mismo conjunto de variables explicativas, se decidió adoptar el modelo obtenido mediante el **método Stepwise** como modelo seleccionado para los análisis posteriores.
+
+```{r}
+modelo_seleccionado <- modelo_stepwise
+```
+
+### 6.4. Comparación de modelos
+
+Una vez obtenido el modelo reducido mediante selección de variables, resulta necesario compararlo con el modelo completo para evaluar si la simplificación afecta significativamente la capacidad explicativa.
+
+```{r}
+AIC(modelo_lineal_completo, modelo_seleccionado)
+```
+
+Al evaluar la calidad de los modelos mediante el Criterio de Información de Akaike (AIC), observamos que el modelo seleccionado presenta un AIC ligeramente inferior (8844.862) frente al modelo completo (8845.314). Aunque la reducción en el valor de AIC es marginal, el modelo seleccionado logra este rendimiento utilizando menos variables predictoras (10 grados de libertad frente a 12). Aplicando el principio de parsimonia, el modelo seleccionado es preferible, ya que ofrece una capacidad explicativa equivalente pero en una estructura más simple y con menor riesgo de sobreajuste.
+
+```{r}
+BIC(modelo_lineal_completo, modelo_seleccionado)
+```
+
+Para confirmar la robustez de la selección, se evaluó también el Criterio de Información Bayesiano (BIC), el cual penaliza más severamente la inclusión de parámetros adicionales en comparación con el AIC. Los resultados muestran que el modelo seleccionado (BIC = 8910.655) supera ampliamente al modelo completo (BIC = 8924.265). La reducción de más de 13 puntos constituye una evidencia estadística muy fuerte a favor del modelo reducido.
+
+```{r}
+anova(modelo_seleccionado, modelo_lineal_completo)
+```
+
+Finalmente, para validar estadísticamente la elección del modelo reducido, se realizó un Análisis de Varianza (ANOVA) comparando ambos modelos. El resultado arrojó un p-valor de 0.1702, lo cual indica que no existe una diferencia estadísticamente significativa en la capacidad explicativa al añadir las variables restantes del modelo completo.
+
+**Conclusión:** los tres criterios (AIC, BIC y el test F parcial) son consistentes entre sí y respaldan la misma decisión: se selecciona el **modelo stepwise de 8 variables** como modelo preferido, por ser más parsimonioso sin sacrificar capacidad explicativa relevante.
+
+### 6.5. Diagnóstico de Supuestos
+
+Para garantizar que las conclusiones y predicciones de nuestro modelo de regresión sean estadísticamente confiables, es imprescindible verificar que se cumplan los supuestos matemáticos subyacentes del método de Mínimos Cuadrados Ordinarios (MCO). A continuación, someteremos el modelo seleccionado a una serie de diagnósticos, combinando inspección gráfica con pruebas de hipótesis formales, para evaluar sus cuatro pilares fundamentales: linealidad, homocedasticidad, normalidad e independencia de los residuos.
+
+#### 6.5.1. Linealidad
+
+Para verificar el supuesto de linealidad, analizaremos visualmente el gráfico de **Residuos vs. Valores Ajustados** (*Residuals vs Fitted*). El objetivo aquí es comprobar que los residuos se distribuyan de forma aleatoria alrededor de la línea horizontal del cero, sin formar patrones discernibles o curvaturas (como formas de 'U'). Si los puntos parecen una nube sin forma, confirmaremos que la relación lineal modelada es adecuada.
+
+```{r}
+op <- par(no.readonly = TRUE)
+
+# 2. Fijamos el color de fondo global en crema
+par(bg = "#fff7e3")
+
+# 3. Graficamos los Residuos vs Fitted
+plot(modelo_seleccionado, which = 1, 
+     col = "#800020",       # Color de los puntos en bordó
+     col.lab = "#800020",   # Color de las etiquetas de los ejes
+     col.axis = "black",    # Color de los números de los ejes
+     main = "Residuos vs Valores Ajustados")
+
+# 4. Restauramos la configuración original de R
+par(op)
+```
+
+En este caso, la nube de puntos se concentra alrededor de cero sin evidenciar curvaturas pronunciadas. Si bien se observa cierta dispersión desigual y algunas observaciones extremas, no se identifican patrones sistemáticos que indiquen una violación severa del supuesto de linealidad.
+
+**Conclusión:\
+**El supuesto de linealidad puede considerarse razonablemente satisfecho.
+
+#### 6.5.2. Homocedasticidad
+
+Para confirmar que la varianza de los errores se mantiene constante a lo largo del modelo, ejecutaremos el **Test de Breusch-Pagan**. Esta prueba de hipótesis formal evalúa si existe heterocedasticidad en los residuos. Buscaremos obtener un p-valor superior a nuestro nivel de significancia (0.05) para no rechazar la hipótesis nula, lo que nos permitiría confirmar estadísticamente la homocedasticidad del modelo.
+
+```{r}
+bptest(modelo_seleccionado)
+```
+
+**Conclusión:\
+**Existe evidencia estadística de heterocedasticidad. Esto indica que la variabilidad de los residuos no permanece constante a lo largo del rango de valores ajustados.
+
+#### 6.5.3. Normalidad
+
+El análisis de normalidad lo abordaremos combinando la inspección visual con rigor estadístico. Primero, trazaremos un **Gráfico Q-Q** (*Normal Q-Q Plot*), donde esperamos que los residuos estandarizados se alineen estrechamente sobre la diagonal teórica. Luego, respaldaremos esta visualización ejecutando las **pruebas de Anderson-Darling y Shapiro-Wilk** (esta última ajustada a una submuestra, dado su límite de 5000 observaciones) para evaluar formalmente la distribución de los errores.
+
+```{r}
+# 1. Guardamos la configuración gráfica original
+op <- par(no.readonly = TRUE)
+
+# 2. Cambiamos el fondo global a crema
+par(bg = "#fff7e3")
+
+# 3. Creamos el gráfico Q-Q de normalidad
+qqnorm(residuals(modelo_seleccionado),
+       col = "#800020",       # Puntos en bordó
+       col.lab = "#800020",   # Etiquetas de los ejes en bordó
+       main = "Normal Q-Q Plot",
+       xlab = "Theoretical Quantiles",
+       ylab = "Sample Quantiles")
+
+# 4. Añadimos la línea de referencia
+qqline(residuals(modelo_seleccionado), col = "black", linewidth = 1.5)
+
+# 5. Restauramos la configuración por defecto de R
+par(op)
+```
+
+El gráfico QQ muestra un buen alineamiento en la región central, aunque se observan desviaciones importantes en ambas colas, especialmente en la cola superior.
+
+```{r}
+ad.test(residuals(modelo_seleccionado)) 
+shapiro.test(residuals(modelo_seleccionado)[1:5000])  # Shapiro-Wilk admite máximo 5000 observaciones
+```
+
+Ambos tests rechazan la hipótesis de normalidad de los residuos.
+
+**Conclusión:\
+**Los residuos no siguen estrictamente una distribución normal. No obstante, dada la gran cantidad de observaciones disponibles, esta desviación probablemente tenga un impacto limitado sobre las estimaciones de los coeficientes.
+
+#### 6.5.4. Independencia
+
+Finalmente, para garantizar que no exista autocorrelación entre los residuos (es decir, que la predicción de una observación no influya en otra), aplicaremos la **prueba de Durbin-Watson**. Este test genera un estadístico que oscila entre 0 y 4; para validar el supuesto de independencia, buscaremos que el resultado se ubique lo más cerca posible del valor 2.
+
+```{r}
+lmtest::dwtest(modelo_seleccionado)    # Durbin-Watson
+
+```
+
+El estadístico Durbin-Watson se encuentra relativamente próximo a 2, aunque el test formal detecta evidencia estadísticamente significativa de autocorrelación positiva. Al igual que con los supuestos de homocedasticidad y normalidad evaluados previamente, este resultado debe contextualizarse considerando el elevado tamaño muestral del conjunto de datos (n=5.320), dado que con muestras de este tamaño los tests formales tienden a detectar como significativas incluso desviaciones leves respecto del supuesto teórico. A esto se suma que, desde el punto de vista práctico, no existen razones sustantivas para esperar dependencia temporal o secuencial entre las observaciones —cada fila representa una muestra de vino analizada de forma independiente, sin un orden temporal o de medición relevante para el fenómeno estudiado—, por lo que el supuesto de independencia puede considerarse razonablemente aceptable a los fines de este trabajo.
+
+### 6.6. Observaciones Atípicas e Influyentes
+
+Una vez evaluados los supuestos del modelo seleccionado, resulta importante analizar la presencia de observaciones atípicas e influyentes. Estas observaciones pueden afectar el ajuste del modelo, modificar la estimación de los coeficientes e influir sobre las predicciones obtenidas. Para ello se utilizaron distintas medidas diagnósticas basadas en residuos, leverage y medidas de influencia.
+
+```{r}
+n <- nrow(vinos)
+p <- length(coef(modelo_seleccionado))
+
+res_estandarizados <- rstandard(modelo_seleccionado)
+leverage <- hatvalues(modelo_seleccionado)
+distancia_cook <- cooks.distance(modelo_seleccionado)
+df_betas <- dfbetas(modelo_seleccionado)
+df_fits <- dffits(modelo_seleccionado)
+
+outliers_indices <- which(abs(res_estandarizados) > 3)
+
+high_leverage_indices <- which(
+  leverage > (2 * p / n)
+)
+
+influential_cook <- which(
+  distancia_cook > 1
+)
+
+influential_dffits <- which(
+  abs(df_fits) > (2 * sqrt(p / n))
+)
+
+influential_dfbetas <- which(
+  rowSums(abs(df_betas) > (2 / sqrt(n))) > 0
+)
+
+cat("Outliers:", length(outliers_indices), "\n")
+cat("Leverage alto:", length(high_leverage_indices), "\n")
+cat("Cook > 1:", length(influential_cook), "\n")
+cat("DFFITS:", length(influential_dffits), "\n")
+cat("DFBETAS:", length(influential_dfbetas), "\n")
+```
+
+Se identificaron 43 observaciones con residuos estandarizados superiores a 3 en valor absoluto, indicando la presencia de algunas muestras que presentan discrepancias importantes entre los valores observados y los valores predichos por el modelo.
+
+Asimismo, se detectaron 295 observaciones con leverage elevado, lo que indica que ciertas muestras poseen combinaciones poco frecuentes de variables explicativas dentro del conjunto de datos.
+
+Las medidas DFFITS y DFBETAS señalaron un número considerable de observaciones potencialmente influyentes. Sin embargo, debe considerarse que el conjunto de datos contiene más de 5.000 observaciones, por lo que estos criterios suelen resultar especialmente sensibles y tienden a identificar una gran cantidad de casos.
+
+Por otra parte, la Distancia de Cook detectó únicamente una observación con valor superior a 1, sugiriendo que solamente un caso posee una influencia sustancial sobre el ajuste global del modelo.
+
+```{r}
+op <- par(no.readonly = TRUE)
+
+par(mfrow = c(1, 2), bg = "#fff7e3")
+
+plot(modelo_seleccionado,
+     which = 5,
+     main = "Residuos vs Leverage")
+
+plot(
+  distancia_cook,
+  type = "h",
+  main = "Distancia de Cook",
+  xlab = "Observación",
+  ylab = "Cook's D"
+)
+
+abline(h = 1,
+       col = "red",
+       lty = 2)
+
+par(op)
+```
+
+En conjunto, los resultados evidencian la presencia de algunas observaciones atípicas e influyentes dentro del conjunto de datos. Sin embargo, dado que únicamente una observación presenta una Distancia de Cook superior al umbral convencional de 1 y que no se observaron problemas severos de inestabilidad en los coeficientes estimados, se decidió conservar todas las observaciones para los análisis posteriores.
+
+**Análisis del vino con distancia de Cook superior a 1:**
+
+```{r}
+vinos[which(cooks.distance(modelo_stepwise) > 1), ]
+```
+
+Se identificó una única observación con Distancia de Cook superior al umbral de referencia (Cook \> 1). Al inspeccionar sus características, se observó que correspondía a un vino blanco con valores extremadamente elevados de azúcar residual (65.8 g/L) y densidad (1.03898 g/cm³), aunque todos los registros se encontraban dentro de los rangos válidos observados en el conjunto de datos. Dado que no se detectaron errores de registro ni inconsistencias en la información, se consideró que la observación representaba un caso extremo pero plausible dentro del fenómeno estudiado. En consecuencia, se decidió conservarla en el análisis para evitar la pérdida de información relevante y mantener la representatividad de la muestra.
+
+### 6.7. Transformación de Box-Cox
+
+Dado que el diagnóstico de supuestos (sección 6.5) evidenció heterocedasticidad y un apartamiento de la normalidad en los residuos, se evalúa formalmente la conveniencia de aplicar una transformación de Box-Cox sobre la variable respuesta, con el objetivo de mejorar el cumplimiento de dichos supuestos.
+
+Cabe aclarar que, a diferencia de la incorporación de términos polinómicos —que se utiliza para corregir problemas de **no linealidad** en la relación entre predictoras y respuesta—, Box-Cox actúa específicamente sobre los problemas de **heterocedasticidad y normalidad** de los residuos detectados en este caso. Dado que en el análisis bivariado (sección 5.3) no se observó evidencia de curvatura en la relación entre las predictoras y la graduación alcohólica, no se considera necesario evaluar términos polinómicos.
+
+```{r}
+op <- par(bg = "#fff7e3")
+
+bc <- MASS::boxcox(modelo_seleccionado, 
+                   lambda = seq(-2, 2, 0.1),
+                   col = "#800020")
+par(op)
+```
+
+```{r}
+lambda_optimo <- bc$x[which.max(bc$y)]
+cat("Lambda óptimo:", round(lambda_optimo, 4), "\n")
+```
+
+```{r}
+modelo_boxcox <- lm(
+  graduacion_alcoholica^lambda_optimo ~ acidez_fija + acidez_volatil + acido_citrico + 
+    azucar_residual + dioxido_azufre_total + densidad + ph + sulfatos,
+  data = vinos
+)
+
+summary(modelo_boxcox)
+```
+
+$$
+\widehat{Graduación\_Alcohólica}^{-0.667} = -7.235 - 0.00735 \cdot acidez\_fija - 0.01525 \cdot acidez\_volatil - 0.00459 \cdot acido\_citrico - 0.00264 \cdot azucar\_residual + 0.0000594 \cdot dioxido\_azufre\_total + 7.687 \cdot densidad - 0.03874 \cdot ph - 0.01854 \cdot sulfatos
+$$
+
+```{r}
+# Reevaluamos los supuestos sobre el modelo transformado
+bptest(modelo_boxcox)
+shapiro.test(residuals(modelo_boxcox)[1:5000])
+```
+
+La transformación de Box-Cox sugirió un valor de λ óptimo de -0.667, encontrándose el valor λ=1 (equivalente a no transformar) fuera del intervalo de confianza del 95%. Sin embargo, al reevaluar los supuestos del modelo sobre la variable transformada, se constató que tanto la heterocedasticidad (test de Breusch-Pagan, p\<2.2e-16) como el apartamiento de la normalidad (test de Shapiro-Wilk, p\<2.2e-16) persisten prácticamente sin cambios respecto del modelo original, evidenciando que la transformación no resuelve los problemas de cumplimiento de supuestos que motivaron su evaluación. A su vez, el lambda obtenido (-0.667) no corresponde a una transformación de fácil interpretación práctica (a diferencia de casos como λ=0, equivalente al logaritmo), lo cual implicaría una pérdida adicional de interpretabilidad de los coeficientes sin una contrapartida real en términos de validez del modelo. Por estos motivos, se decide **no adoptar la transformación de Box-Cox** y conservar el modelo original en la escala natural de `graduacion_alcoholica` (% vol), priorizando la interpretabilidad de los resultados en el contexto del problema.
+
+### 6.8. Conclusión final de la Regresión Lineal
+
+En síntesis, tras evaluar el modelo completo, aplicar los tres métodos de selección de variables, confirmar la decisión mediante AIC, BIC y test F parcial, diagnosticar el cumplimiento de los supuestos del modelo, identificar observaciones atípicas e influyentes, y evaluar la transformación de Box-Cox como alternativa ante el incumplimiento parcial de los supuestos de homocedasticidad y normalidad, se adopta como **modelo final** el obtenido mediante **selección stepwise**, en su escala original (sin transformar), compuesto por 8 variables fisicoquímicas. Dicho modelo presenta un R² ajustado de 0.781, explicando aproximadamente el 78.1% de la variabilidad observada en la graduación alcohólica de los vinos, con la totalidad de sus coeficientes estadísticamente significativos (p\<0.001).
+
+[**Fórmula del modelo final:**]{.underline}
+
+$$
+\begin{align*}
+\widehat{Graduación\_Alcohólica} = & \ 599.5 + 0.564 \cdot acidez\_fija + 1.361 \cdot acidez\_volatil + 0.460 \cdot acido\_citrico \ + \\
+& \ 0.213 \cdot azucar\_residual - 0.0046 \cdot dioxido\_azufre\_total - 607.8 \cdot densidad \ + \\
+& \ 2.965 \cdot ph + 1.479 \cdot sulfatos
+\end{align*}
+$$
+
+## 7. Regresión Logística
+
+### 7.1. Partición de datos (Train/Test)
+
+Se divide el conjunto de datos en una muestra de entrenamiento (75%) y una muestra de prueba (25%), con el objetivo de evaluar la capacidad predictiva del modelo sobre observaciones no utilizadas durante el ajuste, evitando así una evaluación optimista sesgada por el sobreajuste a los datos de entrenamiento.
+
+Dado que la variable respuesta presenta un desbalance moderado entre vinos blancos y tintos, la partición Train/Test se realizó mediante muestreo estratificado. Este procedimiento garantiza que ambas categorías mantengan aproximadamente la misma proporción en los conjuntos de entrenamiento y prueba, evitando sesgos en la evaluación de la capacidad predictiva del modelo.
+
+```{r}
+set.seed(1889)  # Para reproducibilidad
+
+indices_train <- createDataPartition(
+  vinos$tipo_vino,
+  p = 0.75,
+  list = FALSE
+)
+
+train <- vinos[indices_train, ]
+test  <- vinos[-indices_train, ]
+
+cat("Observaciones en Train:", nrow(train), "\n")
+cat("Observaciones en Test:", nrow(test), "\n")
+```
+
+```{r}
+prop.table(table(vinos$tipo_vino))
+prop.table(table(train$tipo_vino))
+prop.table(table(test$tipo_vino))
+```
+
+### 7.2. Ajuste del Modelo Logístico
+
+Se selecciona como variable respuesta `tipo_vino`, codificándola previamente de forma explícita (Tinto=1, Blanco=0) para que la interpretación de los Odds Ratios sea directa. Como predictoras, se incluyen las variables que en el análisis bivariado (sección 5.3) mostraron mayor capacidad de discriminación visual entre tipos de vino: `acidez_volatil`, `azucar_residual` y `dioxido_azufre_total`, sumando `densidad` y `cloruros` como predictoras adicionales con sustento físico-químico razonable.
+
+```{r}
+# Codificación explícita: Tinto = 1 (evento de interés), Blanco = 0
+train$tipo_vino_bin <- ifelse(train$tipo_vino == "Tinto", 1, 0)
+test$tipo_vino_bin <- ifelse(test$tipo_vino == "Tinto", 1, 0)
+```
+
+```{r}
+modelo_logistico <- glm(
+  tipo_vino_bin ~ acidez_volatil + azucar_residual + dioxido_azufre_total + densidad + cloruros,
+  data = train,
+  family = binomial
+)
+
+summary(modelo_logistico)
+```
+
+$$p = \frac{1}{1 + \exp\left( 1079 - 7.542 \cdot acidez\_volatil + 0.6891 \cdot azucar\_residual + 0.05155 \cdot dioxido\_azufre\_total - 1087 \cdot densidad - 16.54 \cdot cloruros \right)}$$
+
+La expresión permite estimar la probabilidad de que un vino sea tinto dado su perfil fisicoquímico. A diferencia del modelo lineal, los coeficientes no se interpretan directamente como cambios en la probabilidad, sino a través de su exponencial (Odds Ratio). Así, un vino con mayor acidez volátil, mayor densidad o mayor concentración de cloruros tendrá una probabilidad estimada más alta de ser tinto, mientras que un mayor contenido de azúcar residual o dióxido de azufre total se asocia a una mayor probabilidad de ser blanco
+
+### 7.3. Odds Ratios e intervalos de confianza
+
+```{r}
+odds_ratios <- exp(coef(modelo_logistico))
+ic_log <- confint(modelo_logistico)
+ic_or <- exp(ic_log)
+
+tabla_or <- data.frame(
+  Variable = names(odds_ratios),
+  OR = round(odds_ratios, 4),
+  IC_inf = round(ic_or[,1], 4),
+  IC_sup = round(ic_or[,2], 4)
+)
+
+print(tabla_or)
+```
+
+**Interpretación**:
+
+-   **Acidez volátil (OR = 1886.51; IC95%: \[411.16 ; 9417.00\])**: por cada incremento de 1 g/L en la acidez volátil, el odds de que el vino sea tinto se multiplica por 1886.51, manteniendo constantes las demás variables. El intervalo de confianza es completamente mayor que 1, lo que indica que el efecto es positivo y estadísticamente significativo, aunque con alta variabilidad en su magnitud. Dado que la acidez volátil presenta variaciones mucho menores en la práctica (aproximadamente entre 0.1 y 1.0 g/L), resulta más conveniente interpretar incrementos de 0.1 g/L. En ese caso, el odds se multiplica por $e^{7.543 \times 0.1} \approx 2.13$, lo que implica un aumento aproximado del 113%. El intervalo de confianza no contiene al valor 1, confirmando que el efecto es estadísticamente significativo. En consecuencia, vinos con mayor acidez volátil presentan una mayor probabilidad de ser clasificados como tintos.
+
+-   **Azúcar residual (OR = 0.502; IC95%: \[0.436 ; 0.577\])**: por cada incremento de 1 g/L en el azúcar residual, el odds de que el vino sea tinto se multiplica por 0.502, es decir, disminuye aproximadamente un 49.8%, manteniendo constantes las demás variables. El intervalo de confianza no contiene al valor 1, indicando que el efecto es estadísticamente significativo. Este resultado sugiere que vinos con mayor contenido de azúcar residual presentan una mayor probabilidad de pertenecer a la categoría de vinos blancos.
+
+-   **Dióxido de azufre total (OR = 0.950; IC95%: \[0.943 ; 0.956\])**: por cada incremento de 1 mg/L en el dióxido de azufre total, el odds de que el vino sea tinto disminuye aproximadamente un 5.0%. El intervalo de confianza se encuentra íntegramente por debajo de 1, lo que indica un efecto negativo significativo y además muy preciso (baja variabilidad del estimador).Debido al amplio rango de variación de esta variable, resulta más informativo interpretar incrementos de 10 mg/L. En ese caso, el odds se multiplica por $e^{-0.0513 \times 10} \approx 0.60$, lo que representa una reducción cercana al 40%. El intervalo de confianza excluye al valor 1, por lo que el efecto resulta estadísticamente significativo. Este comportamiento es consistente con el análisis exploratorio, donde los vinos blancos presentaban mayores concentraciones de dióxido de azufre total.
+
+-   **Densidad y cloruros**: ambas variables resultaron estadísticamente significativas, aunque los Odds Ratios calculados para incrementos de una unidad completa carecen de interpretación práctica debido a la escala en que se encuentran medidas. En particular, la densidad presentó un OR infinito y los cloruros un OR extremadamente elevado $(1.53 \times 10^7)$, consecuencia de que una variación de una unidad completa excede ampliamente los rangos observados en el conjunto de datos. Por este motivo, se recomienda interpretar cambios más realistas. Para la densidad, un incremento de 0.001 unidades multiplica el odds por $e^{1098 \times 0.001} \approx 3.0$, triplicando aproximadamente la probabilidad relativa de que el vino sea tinto. Para los cloruros, un incremento de 0.01 g/L multiplica el odds por $e^{16.66 \times 0.01} \approx 1.18$, equivalente a un aumento cercano al 18%.
+
+### 7.4. Predicción y matriz de confusión
+
+```{r}
+test$prob_predicha <- predict(modelo_logistico, newdata = test, type = "response")
+test$clase_predicha <- ifelse(test$prob_predicha > 0.5, 1, 0)
+
+matriz_confusion <- table(Observado = test$tipo_vino_bin, Predicho = test$clase_predicha)
+print(matriz_confusion)
+```
+
+El modelo clasificó casi perfectamente: apenas 14 errores de 1329 observaciones de test (5 falsos positivos, 9 falsos negativos).
+
+### 7.5. Métricas de capacidad predictiva
+
+```{r}
+VP <- matriz_confusion[2,2]
+VN <- matriz_confusion[1,1]
+FP <- matriz_confusion[1,2]
+FN <- matriz_confusion[2,1]
+
+exactitud <- (VP + VN) / sum(matriz_confusion)
+sensibilidad <- VP / (VP + FN)
+especificidad <- VN / (VN + FP)
+
+cat("Exactitud (Accuracy):", round(exactitud, 4), "\n")
+cat("Sensibilidad:", round(sensibilidad, 4), "\n")
+cat("Especificidad:", round(especificidad, 4), "\n")
+```
+
+-   **Exactitud global (Accuracy = 0.9895)**
+
+    El modelo clasificó correctamente el **98.95%** de los vinos del conjunto de prueba según su tipo (tinto o blanco). Dado que la partición se realizó de forma **estratificada**, las proporciones de ambas clases se mantuvieron tanto en entrenamiento como en prueba, permitiendo una evaluación representativa del desempeño. Este valor supera ampliamente el porcentaje de la clase mayoritaria observado en el análisis exploratorio (74.5% de vinos blancos), evidenciando que el modelo aprendió patrones reales de diferenciación entre tipos de vino y no se beneficia únicamente del desbalance de clases.
+
+-   **Sensibilidad (0.9735)**
+
+    De todos los vinos que realmente eran **tintos**, el modelo identificó correctamente el **97.35%**. Esto indica una elevada capacidad para detectar la clase minoritaria, minimizando la cantidad de vinos tintos clasificados erróneamente como blancos.
+
+-   **Especificidad (0.9949)**
+
+    De todos los vinos que realmente eran **blancos**, el modelo clasificó correctamente el **99.49%**. Esto refleja una excelente capacidad para reconocer la clase mayoritaria y una muy baja proporción de falsos positivos.
+
+**Conclusión general**
+
+En conjunto, los resultados muestran un desempeño sobresaliente del modelo logístico, con niveles muy elevados de exactitud, sensibilidad y especificidad. Esto confirma que las variables fisicoquímicas seleccionadas contienen información suficiente para diferenciar con gran precisión entre vinos tintos y blancos.
+
+### 7.6. Curva ROC y AUC
+
+```{r}
+# 1. Calculamos la curva ROC
+curva_roc <- roc(response = test$tipo_vino_bin, predictor = test$prob_predicha)
+
+# 2. Guardamos la configuración y ponemos el fondo crema
+op <- par(no.readonly = TRUE)
+par(bg = "#fff7e3")
+
+# 3. Ploteamos con los colores ajustados
+plot(curva_roc, 
+     print.auc = TRUE, 
+     main = "Curva ROC - Tipo de Vino",
+     col = "#800020",           # Color de la curva en bordó
+     lwd = 2,                   # Grosor de la línea
+     print.auc.col = "#800020", # Color del texto del AUC
+     col.main = "#800020",      # Color del título
+     col.lab = "#800020",       # Color de las etiquetas de los ejes
+     col.axis = "black")        # Color de los números de los ejes
+
+# 4. Restauramos el fondo por defecto
+par(op)
+```
+
+La curva ROC obtenida muestra una forma muy próxima al "codo ideal", acercándose de manera inmediata a la esquina superior izquierda del gráfico, lo cual evidencia que el modelo logra combinar niveles altos de sensibilidad y especificidad de forma simultánea para un amplio rango de puntos de corte posibles, no únicamente para el valor de 0.5 utilizado en este trabajo. El área bajo la curva obtenida (AUC = 0.996) resulta sobresaliente, e indica que, al tomar al azar un vino tinto y un vino blanco, el modelo asigna una probabilidad estimada de pertenecer a la clase "Tinto" mayor al primero que al segundo en el 99.6% de los casos. Este resultado, sumado a los valores de exactitud, sensibilidad y especificidad obtenidos previamente, confirma la elevada capacidad discriminativa del modelo logístico ajustado.
+
+### 7.7. Conclusión final de la Regresión Logística
+
+En síntesis, el modelo de regresión logística ajustado para predecir el tipo de vino (Tinto/Blanco) a partir de cinco propiedades fisicoquímicas (acidez_volatil, azucar_residual, dioxido_azufre_total, densidad y cloruros) presentó la totalidad de sus coeficientes estadísticamente significativos (p \< 0.001), con direcciones de efecto coherentes con lo observado previamente en el análisis bivariado. Si bien los Odds Ratios de densidad y cloruros no resultaron directamente interpretables en su escala original —debido a que ambas variables presentan rangos de variación muy reducidos—, se reportaron efectos asociados a cambios de magnitud realista, permitiendo una interpretación práctica y consistente con el resto de las variables del modelo.
+
+En cuanto a su capacidad predictiva, el modelo fue evaluado sobre un conjunto de prueba obtenido mediante una partición estratificada, garantizando que las proporciones de vinos tintos y blancos se mantuvieran representadas de forma similar a las observadas en el conjunto original. Bajo estas condiciones, alcanzó una exactitud global del 98.95%, una sensibilidad del 97.35%, una especificidad del 99.49% y un área bajo la curva ROC de 0.996. Estos resultados evidencian una capacidad predictiva sobresaliente, con un desempeño elevado y equilibrado para ambas categorías de vino, lo que indica que el modelo logra discriminar correctamente entre vinos tintos y blancos sin favorecer de manera significativa a ninguna de las clases.
+
+En consecuencia, se adopta este modelo como modelo logístico final del presente trabajo, concluyendo que las propiedades fisicoquímicas analizadas contienen información suficiente para diferenciar con alta precisión el tipo de vino.
+
+## 8. Cierre del trabajo
+
+A modo de cierre, se retoman a continuación los objetivos planteados al inicio del trabajo, contrastándolos brevemente con los resultados obtenidos a lo largo del análisis.
+
+El **objetivo general** —analizar las características fisicoquímicas de los vinos y su relación con la graduación alcohólica y el tipo de vino— fue alcanzado satisfactoriamente mediante la aplicación secuencial de técnicas de pre-procesamiento, análisis exploratorio y modelos de regresión lineal y logística, obteniéndose en ambos casos modelos con buena capacidad explicativa y predictiva.
+
+En relación con los **objetivos específicos**:
+
+-   Se describió y caracterizó un conjunto de datos compuesto por 5.320 observaciones y 13 variables, incluyendo propiedades fisicoquímicas, medidas de calidad, graduación alcohólica y tipo de vino.
+
+-   Se aplicaron técnicas de pre-procesamiento adecuadas a las necesidades del conjunto de datos, incluyendo el renombrado y recodificación de variables y la eliminación de registros duplicados, justificando en cada caso la decisión metodológica adoptada.
+
+-   Se exploraron las relaciones entre las propiedades fisicoquímicas mediante herramientas gráficas (histogramas, boxplots, matriz de correlación) y estadísticas, identificando vínculos relevantes —en particular, la fuerte asociación entre densidad y graduación alcohólica— que orientaron las decisiones de modelado posteriores.
+
+-   Se identificaron los factores asociados a la graduación alcohólica mediante un modelo de regresión lineal múltiple de 8 variables, con un R² ajustado de 0.7809, destacándose especialmente la densidad, variable que presentó la asociación más fuerte con la graduación alcohólica tanto en el análisis exploratorio como en el modelo final.
+
+-   Se analizó la capacidad de las variables fisicoquímicas para diferenciar vinos tintos y blancos mediante un modelo de regresión logística, identificando a la acidez volátil, el azúcar residual y el dióxido de azufre total como las variables con mayor poder discriminativo.
+
+-   Se evaluó el desempeño de ambos modelos: el modelo lineal mostró un ajuste adecuado con limitaciones parciales en el cumplimiento de los supuestos de homocedasticidad y normalidad, contextualizadas por el elevado tamaño muestral; el modelo logístico, por su parte, evidenció una capacidad predictiva sobresaliente (AUC = 0.996), confirmando la utilidad práctica de las propiedades fisicoquímicas para la clasificación del tipo de vino.
+
+En términos generales, los resultados obtenidos muestran que la composición fisicoquímica de los vinos contiene información suficiente tanto para explicar una proporción importante de la variabilidad en la graduación alcohólica como para diferenciar con gran precisión vinos tintos y blancos. Particularmente, la densidad se consolidó como el principal factor asociado al contenido alcohólico, mientras que variables como la acidez volátil, el azúcar residual y el dióxido de azufre total demostraron una elevada capacidad discriminante entre ambos tipos de vino. Estos hallazgos resultan consistentes con los patrones observados durante el análisis exploratorio y refuerzan la utilidad de las técnicas de modelado estadístico para comprender y predecir características relevantes dentro del ámbito enológico.
