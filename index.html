@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Wine Analysis | Matías Fasolato</title>
+
+    <meta name="description"
+        content="Proyecto de Ciencia de Datos sobre análisis estadístico y modelado predictivo aplicado a características fisicoquímicas de vinos.">
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f8f6f2;
+            color: #2d2926;
+            line-height: 1.6;
+        }
+
+        .hero {
+            min-height: 65vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 60px 20px;
+            background: linear-gradient(135deg,
+                    #3b1f2b,
+                    #5a2d3b);
+            color: white;
+        }
+
+        .hero-content {
+            max-width: 850px;
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 8px 18px;
+            margin-bottom: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 30px;
+            font-size: 14px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            font-size: 56px;
+            margin-bottom: 20px;
+            font-weight: 700;
+        }
+
+        .subtitle {
+            font-size: 21px;
+            max-width: 700px;
+            margin: 0 auto 35px;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 13px 25px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            transition: 0.2s ease;
+        }
+
+        .button-primary {
+            background: white;
+            color: #3b1f2b;
+        }
+
+        .button-secondary {
+            border: 1px solid rgba(255, 255, 255, 0.7);
+            color: white;
+        }
+
+        .resources .button-secondary {
+            border: 1px solid #3b1f2b;
+            color: #3b1f2b;
+}
+
+        .button:hover {
+            transform: translateY(-2px);
+            opacity: 0.9;
+        }
+
+        .section {
+            max-width: 1050px;
+            margin: auto;
+            padding: 70px 25px;
+        }
+
+        .section-title {
+            text-align: center;
+            margin-bottom: 45px;
+        }
+
+        .section-title h2 {
+            font-size: 32px;
+            margin-bottom: 12px;
+        }
+
+        .section-title p {
+            color: #6f6964;
+            max-width: 700px;
+            margin: auto;
+        }
+
+        .about {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 50px;
+            align-items: center;
+        }
+
+        .about-text h3 {
+            font-size: 25px;
+            margin-bottom: 15px;
+        }
+
+        .about-text p {
+            color: #5f5955;
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            border: 1px solid #e5e0db;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.04);
+        }
+
+        .card h3 {
+            margin-bottom: 12px;
+            font-size: 19px;
+        }
+
+        .card p {
+            color: #6f6964;
+            font-size: 15px;
+        }
+
+        .tech {
+            background: #eeeae5;
+        }
+
+        .tags {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .tech-tag {
+            background: white;
+            border: 1px solid #ddd6d0;
+            padding: 10px 18px;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .resources {
+            text-align: center;
+        }
+
+        .resource-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-top: 30px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 30px 20px;
+            background: #2d2926;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+        }
+
+        footer a {
+            color: white;
+            text-decoration: none;
+        }
+
+        @media (max-width: 800px) {
+
+            h1 {
+                font-size: 42px;
+            }
+
+            .subtitle {
+                font-size: 18px;
+            }
+
+            .about {
+                grid-template-columns: 1fr;
+            }
+
+            .card-grid {
+                grid-template-columns: 1fr;
+            }
+
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- HERO -->
+
+    <section class="hero">
+
+        <div class="hero-content">
+
+            <span class="tag">
+                Data Science Project
+            </span>
+
+            <h1>
+                Wine Analysis
+            </h1>
+
+            <p class="subtitle">
+                Análisis estadístico y modelado predictivo aplicado a las
+                características fisicoquímicas de vinos mediante técnicas
+                de regresión y clasificación.
+            </p>
+
+            <div class="buttons">
+
+                <a href="reports/trabajo-final.html" class="button button-primary">
+                    Ver análisis completo
+                </a>
+
+                <a href="presentation/wine_analysis_presentation.pdf" class="button button-secondary" target="_blank">
+                    Ver presentación
+                </a>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- ABOUT -->
+
+    <section class="section">
+
+        <div class="section-title">
+
+            <h2>
+                Sobre el proyecto
+            </h2>
+
+            <p>
+                Un proyecto académico desarrollado como parte de mi formación
+                en la Licenciatura en Ciencia de Datos.
+            </p>
+
+        </div>
+
+
+        <div class="about">
+
+            <div class="about-text">
+
+                <h3>
+                    Objetivo
+                </h3>
+
+                <p>
+                    Explorar y analizar las relaciones entre diferentes
+                    características fisicoquímicas de muestras de vino,
+                    aplicando técnicas estadísticas y modelos de aprendizaje
+                    supervisado para obtener conclusiones y realizar
+                    predicciones.
+                </p>
+
+            </div>
+
+
+            <div class="about-text">
+
+                <h3>
+                    Enfoque
+                </h3>
+
+                <p>
+                    El análisis incluye exploración y preprocesamiento de datos,
+                    análisis de relaciones entre variables, construcción y
+                    evaluación de modelos de regresión lineal múltiple y
+                    regresión logística.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- PROJECT COMPONENTS -->
+
+    <section class="section">
+
+        <div class="section-title">
+
+            <h2>
+                Componentes del análisis
+            </h2>
+
+            <p>
+                Principales técnicas y etapas abordadas durante el desarrollo
+                del proyecto.
+            </p>
+
+        </div>
+
+
+        <div class="card-grid">
+
+            <div class="card">
+
+                <h3>
+                    Exploración y preprocesamiento
+                </h3>
+
+                <p>
+                    Análisis exploratorio, limpieza de datos, detección de
+                    valores atípicos y estudio de relaciones entre variables.
+                </p>
+
+            </div>
+
+
+            <div class="card">
+
+                <h3>
+                    Regresión lineal múltiple
+                </h3>
+
+                <p>
+                    Desarrollo y evaluación de modelos para analizar y predecir
+                    la graduación alcohólica a partir de variables fisicoquímicas.
+                </p>
+
+            </div>
+
+
+            <div class="card">
+
+                <h3>
+                    Regresión logística
+                </h3>
+
+                <p>
+                    Construcción de un modelo de clasificación para distinguir
+                    entre vinos tintos y blancos mediante características
+                    fisicoquímicas.
+                </p>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- TECHNOLOGIES -->
+
+    <section class="section tech">
+
+        <div class="section-title">
+
+            <h2>
+                Tecnologías y herramientas
+            </h2>
+
+            <p>
+                Herramientas utilizadas para el análisis, modelado y
+                presentación de resultados.
+            </p>
+
+        </div>
+
+
+        <div class="tags">
+
+            <span class="tech-tag">R</span>
+            <span class="tech-tag">Tidyverse</span>
+            <span class="tech-tag">ggplot2</span>
+            <span class="tech-tag">Regression Analysis</span>
+            <span class="tech-tag">Logistic Regression</span>
+            <span class="tech-tag">Statistical Modeling</span>
+            <span class="tech-tag">Data Visualization</span>
+            <span class="tech-tag">Quarto</span>
+            <span class="tech-tag">Git & GitHub</span>
+
+        </div>
+
+    </section>
+
+
+    <!-- RESOURCES -->
+
+    <section class="section resources">
+
+        <div class="section-title">
+
+            <h2>
+                Explorar el proyecto
+            </h2>
+
+            <p>
+                Accedé al análisis completo, la presentación y el código fuente.
+            </p>
+
+        </div>
+
+
+        <div class="resource-buttons">
+
+            <a href="reports/trabajo-final.html" class="button button-primary">
+                📊 Análisis completo
+            </a>
+
+            <a href="presentation/wine_analysis_presentation.pdf" class="button button-secondary" target="_blank">
+                📑 Presentación PDF
+            </a>
+
+            <a href="https://github.com/MatiFasolato/wine-analysis" class="button button-secondary" target="_blank">
+                💻 Código en GitHub
+            </a>
+
+        </div>
+
+    </section>
+
+
+    <!-- FOOTER -->
+
+    <footer>
+
+        <p>
+            Wine Analysis ·
+            <a href="https://github.com/MatiFasolato">
+                Matías Fasolato
+            </a>
+        </p>
+
+        <p>
+            Licenciatura en Ciencia de Datos · Universidad Austral
+        </p>
+
+    </footer>
+
+</body>
+
+</html>
